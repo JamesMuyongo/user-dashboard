@@ -1,25 +1,40 @@
 'use client';
 
 import { useParams, useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 
 interface Repo { name: string; html_url: string; stargazers_count: number; description?: string; language?: string; }
+
+const fetchRepos = async (username: string): Promise<Repo[]> => {
+  const res = await fetch(`/api/repos?username=${username}`);
+
+  if (!res.ok) {
+    throw new Error('Failed to fetch repositories');
+  }
+
+  return res.json();
+};
 
 export default function UserPage() {
   const params = useParams();
   const router = useRouter();
   const username = params.username as string;
+
+  // Replaced by useQuery: each username receives an independent cache entry.
+  /*
   const [repos, setRepos] = useState<Repo[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const fetchRepos = async () => {
-      const res = await fetch(`/api/repos?username=${username}`);
-      setRepos(res.ok ? await res.json() : []);
-      setLoading(false);
-    };
     fetchRepos();
   }, [username]);
+  */
+
+  const { data: repos = [], isLoading, isError } = useQuery<Repo[]>({
+    queryKey: ['repositories', username],
+    queryFn: () => fetchRepos(username),
+    enabled: Boolean(username),
+  });
 
   return (
     <div style={{ maxWidth: '900px', margin: '0 auto', padding: '40px 20px' }}>
@@ -27,8 +42,10 @@ export default function UserPage() {
       
       <h1 style={{ marginBottom: '30px' }}>{username}'s Repositories</h1>
 
-      {loading ? (
+      {isLoading ? (
         <p>Loading repos...</p>
+      ) : isError ? (
+        <p>Unable to load repositories.</p>
       ) : repos.length > 0 ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           {repos.map((repo) => (

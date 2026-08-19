@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useQuery } from '@tanstack/react-query';
 
 interface GithubUser {
   id: number;
@@ -12,31 +13,39 @@ interface GithubUser {
   public_repos: number;
 }
 
+const fetchUsers = async (query: string): Promise<GithubUser[]> => {
+  const res = await fetch(`/api/users?q=${encodeURIComponent(query)}`);
+
+  if (!res.ok) {
+    throw new Error('Failed to fetch users');
+  }
+
+  return res.json();
+};
+
 export default function HomePage() {
   const router = useRouter();
-  const [users, setUsers] = useState<GithubUser[]>([]);
   const [search, setSearch] = useState('');
+  const [query, setQuery] = useState('followers:>1000');
+
+  // Replaced by useQuery: it now owns data, caching, loading, and errors.
+  /*
+  const [users, setUsers] = useState<GithubUser[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     fetchUsers('followers:>1000');
   }, []);
+  */
 
-  const fetchUsers = async (query: string) => {
-    setLoading(true);
-    try {
-      const res = await fetch(`/api/users?q=${encodeURIComponent(query)}`);
-      setUsers(res.ok ? await res.json() : []);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const { data: users = [], isLoading, isError } = useQuery<GithubUser[]>({
+    queryKey: ['users', query],
+    queryFn: () => fetchUsers(query),
+  });
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    if (search.trim()) fetchUsers(search);
+    if (search.trim()) setQuery(search.trim());
   };
 
   return (
@@ -51,14 +60,16 @@ export default function HomePage() {
           placeholder="Search users..."
           style={{ flex: 1, padding: '8px', border: '1px solid #ddd', borderRadius: '4px' }}
         />
-        <button type="submit" disabled={loading} style={{ padding: '8px 16px', backgroundColor: '#007bff', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>
+        <button type="submit" disabled={isLoading} style={{ padding: '8px 16px', backgroundColor: '#007bff', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>
           Search
         </button>
-        {search && <button type="button" onClick={() => { setSearch(''); fetchUsers('followers:>1000'); }} style={{ padding: '8px 16px', backgroundColor: '#6c757d', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Reset</button>}
+        {search && <button type="button" onClick={() => { setSearch(''); setQuery('followers:>1000'); }} style={{ padding: '8px 16px', backgroundColor: '#6c757d', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Reset</button>}
       </form>
 
-      {loading ? (
+      {isLoading ? (
         <p>Loading...</p>
+      ) : isError ? (
+        <p>Unable to load users.</p>
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '16px' }}>
           {users.map((user) => (

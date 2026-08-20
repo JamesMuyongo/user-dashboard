@@ -13,6 +13,7 @@ user-dashboard/
 |-- app/
 |   |-- page.tsx                    Home page and GitHub user search UI
 |   |-- layout.tsx                  Root HTML layout, fonts, metadata, and global CSS setup
+|   |-- providers.tsx               Shared TanStack Query provider
 |   |-- globals.css                 Global styles
 |   |-- user/
 |   |   `-- [username]/
@@ -38,10 +39,10 @@ user-dashboard/
 
 Implemented by `app/page.tsx`.
 
-- Runs as a client component because it uses React state, effects, and client-side navigation.
+- Runs as a client component because it uses React state, TanStack Query, and client-side navigation.
 - Loads an initial user search with the query `followers:>1000`.
 - Sends typed search text to `/api/users?q=...` when the search form is submitted.
-- Shows loading text while the request is in progress.
+- Uses TanStack Query to manage the request, cache, loading state, and error state.
 - Shows user cards from the API response.
 - Navigates to `/user/{login}` when a user card is clicked.
 
@@ -51,8 +52,8 @@ Implemented by `app/user/[username]/page.tsx`.
 
 - `[username]` is a dynamic route segment supplied by the selected user's GitHub login.
 - Reads the route parameter using `useParams()`.
-- Requests repositories from `/api/repos?username={username}` after the page loads.
-- Shows a loading message until the repository request finishes.
+- Uses TanStack Query to request repositories from `/api/repos?username={username}`.
+- Shows loading or error feedback based on the query state.
 - Renders each repository's name, description, language, and star count.
 - Uses `repo.html_url` for the external GitHub link.
 - Uses `router.back()` for the Back button.
@@ -103,6 +104,36 @@ Implemented by `app/api/user/route.ts`.
 
 This route is available, but the current `app/user/[username]/page.tsx` does not call it. The current profile page only requests repositories.
 
+## TanStack Query data management
+
+TanStack Query manages client-side server data. It is configured once in `app/providers.tsx` and made available to all pages by wrapping the application in `app/layout.tsx` with `QueryClientProvider`.
+
+The pages still fetch through the app's existing API routes. TanStack Query sits between the page and those routes:
+
+```text
+Page component -> useQuery -> /api route -> GitHub API
+    ^             |
+    |             v
+    +-------- Query cache
+```
+
+### Query keys
+
+- `['users', query]` stores each user search separately. A new search gets its own cache entry.
+- `['repositories', username]` stores repositories separately for each GitHub username.
+
+Because the username or search query is part of the key, returning to a previously viewed search or profile can reuse cached data instead of immediately making the same request again. The `queryFn` functions in `app/page.tsx` and `app/user/[username]/page.tsx` still call the local `/api` endpoints.
+
+### Query state
+
+The pages use the values returned by `useQuery`:
+
+- `data`: the fetched users or repositories.
+- `isLoading`: controls the initial loading message and search button state.
+- `isError`: controls the user-facing error message.
+
+The old `useEffect` and manual loading/state examples remain commented in the page files as reference for the migration.
+
 ## Main process flows
 
 ### Initial application load
@@ -110,13 +141,15 @@ This route is available, but the current `app/user/[username]/page.tsx` does not
 ```mermaid
 flowchart TD
     A[User opens /] --> B[HomePage mounts]
-    B --> C[useEffect runs]
-    C --> D[fetchUsers followers:>1000]
-    D --> E[GET /api/users]
+    B --> C[useQuery uses key users, query]
+    C --> D[Check query cache]
+    D -- Cache miss --> E[GET /api/users]
     E --> F[API calls GitHub user search]
     F --> G[API returns user items]
-    G --> H[HomePage stores users]
-    H --> I[User cards render]
+    G --> H[Store result in query cache]
+    D -- Cache hit --> I[Reuse cached users]
+    H --> J[User cards render]
+    I --> J
 ```
 
 ### Searching for users
@@ -127,16 +160,13 @@ flowchart TD
     B --> C[handleSearch]
     C --> D{Search is non-empty?}
     D -- No --> E[Do nothing]
-    D -- Yes --> F[fetchUsers search]
-    F --> G[GET /api/users?q=encoded query]
-    G --> H[route.ts reads q]
-    H --> I[Axios calls GitHub]
+    D -- Yes --> F[Update query state]
+    F --> G[useQuery key users, query]
+    G --> H[GET /api/users?q=encoded query]
+    H --> I[route.ts calls GitHub]
     I --> J{GitHub request succeeds?}
-    J -- Yes --> K[Return response.data.items]
-    J -- No --> L[Return HTTP 500 and error JSON]
-    K --> M[Update users state]
-    L --> M
-    M --> N[Stop loading and render results or empty list]
+    J -- Yes --> K[Cache and render users]
+    J -- No --> L[Render query error]
 ```
 
 ### Opening and viewing repositories
@@ -146,19 +176,19 @@ flowchart TD
     A[User clicks a user card] --> B[router.push /user/username]
     B --> C[UserPage mounts]
     C --> D[useParams reads username]
-    D --> E[useEffect calls fetchRepos]
-    E --> F[GET /api/repos?username=username]
-    F --> G[route.ts validates username]
-    G --> H[Axios calls GitHub repositories API]
-    H --> I{Request succeeds?}
-    I -- Yes --> J[Return repository array]
-    I -- No --> K[Return HTTP 500]
-    J --> L[Store repos state]
-    K --> M[Use empty repository list]
-    L --> N[Render repository cards]
-    M --> O[Render No repos found]
-    N --> P[User clicks repository card]
-    P --> Q[Open repo.html_url on GitHub in a new tab]
+    D --> E[useQuery key repositories, username]
+    E --> F[Check query cache]
+    F -- Cache miss --> G[GET /api/repos?username=username]
+    G --> H[route.ts validates username]
+    H --> I[Axios calls GitHub repositories API]
+    I --> J{Request succeeds?}
+    J -- Yes --> K[Cache repository array]
+    J -- No --> L[Render query error]
+    F -- Cache hit --> M[Reuse cached repositories]
+    K --> N[Render repository cards]
+    M --> N
+    N --> O[User clicks repository card]
+    O --> P[Open repo.html_url on GitHub in a new tab]
 ```
 
 ## State and error behavior
@@ -167,21 +197,25 @@ flowchart TD
 
 - `users`: the current GitHub user search results.
 - `search`: the text in the search input.
-- `loading`: controls the loading message and disables the Search button.
+- `query`: the currently submitted GitHub user search.
+- `isLoading`: supplied by TanStack Query; controls the loading message and Search button.
+- `isError`: supplied by TanStack Query; controls the error message.
 
-A failed user search logs the error and leaves the page with an empty results list.
+A failed user search is represented by TanStack Query's error state and displays an error message.
 
 ### User repository page state
 
 - `repos`: repositories returned by `/api/repos`.
-- `loading`: controls whether `Loading repos...` or the results are shown.
+- `isLoading`: supplied by TanStack Query; controls whether `Loading repos...` or the results are shown.
+- `isError`: supplied by TanStack Query; controls the repository error message.
 
-The repository page treats any non-OK response as an empty list. It does not currently display the API error message to the user.
+The repository page throws when the API response is not OK, allowing TanStack Query to expose the failure through `isError`.
 
 ## Dependencies used by the app
 
 - `next`: application framework, routing, server API routes, and build tooling.
 - `react` and `react-dom`: UI components and state management.
+- `@tanstack/react-query`: client-side server-state fetching, caching, and request state management.
 - `axios`: server-side requests to the GitHub API.
 - `typescript`: static type checking.
 - `eslint` and `eslint-config-next`: linting.

@@ -9,8 +9,8 @@ interface GithubUser {
   login: string;
   avatar_url: string;
   html_url: string;
-  followers: number;
-  public_repos: number;
+  followers?: number;
+  public_repos?: number;
 }
 
 const fetchUsers = async (query: string): Promise<GithubUser[]> => {
@@ -28,16 +28,6 @@ export default function HomePage() {
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('followers:>1000');
 
-  // Replaced by useQuery: it now owns data, caching, loading, and errors.
-  /*
-  const [users, setUsers] = useState<GithubUser[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    fetchUsers('followers:>1000');
-  }, []);
-  */
-
   const { data: users = [], isLoading, isError } = useQuery<GithubUser[]>({
     queryKey: ['users', query],
     queryFn: () => fetchUsers(query),
@@ -49,38 +39,68 @@ export default function HomePage() {
   };
 
   return (
-    <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '40px 20px' }}>
-      <h1>GitHub Users</h1>
+    <main className="mx-auto min-h-screen w-full max-w-7xl px-5 py-10 sm:px-8 lg:py-16">
+      <header className="mb-10 max-w-3xl">
+        <p className="mb-3 text-sm font-semibold uppercase tracking-[0.18em] text-sky-700">
+          Community directory
+        </p>
+        <h1 className="text-4xl font-bold tracking-tight text-slate-950 sm:text-5xl">
+          Find GitHub users
+        </h1>
+        <p className="mt-4 max-w-2xl text-lg leading-8 text-slate-600">
+          Browse users and explore their work.
+        </p>
+      </header>
 
-      <form onSubmit={handleSearch} style={{ marginBottom: '30px', display: 'flex', gap: '10px' }}>
+      <form onSubmit={handleSearch} className="mb-10 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white/85 p-3 shadow-sm backdrop-blur sm:flex-row">
         <input
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search users..."
-          style={{ flex: 1, padding: '8px', border: '1px solid #ddd', borderRadius: '4px' }}
+          placeholder="Search by name..."
+          aria-label="Search GitHub users"
+          className="min-w-0 flex-1 rounded-xl border border-transparent bg-slate-50 px-4 py-3 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-sky-400 focus:bg-white focus:ring-4 focus:ring-sky-100"
         />
-        <button type="submit" disabled={isLoading} style={{ padding: '8px 16px', backgroundColor: '#007bff', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>
+        <button
+          type="submit"
+          disabled={isLoading}
+          className="rounded-xl bg-slate-950 px-6 py-3 font-semibold text-white transition hover:bg-sky-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-200 disabled:cursor-not-allowed disabled:opacity-50"
+        >
           Search
         </button>
-        {search && <button type="button" onClick={() => { setSearch(''); setQuery('followers:>1000'); }} style={{ padding: '8px 16px', backgroundColor: '#6c757d', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Reset</button>}
+        {search && (
+          <button
+            type="button"
+            onClick={() => { setSearch(''); setQuery('followers:>1000'); }}
+            className="rounded-xl border border-slate-200 px-5 py-3 font-semibold text-slate-600 transition hover:border-slate-400 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-slate-200"
+          >
+            Reset
+          </button>
+        )}
       </form>
 
       {isLoading ? (
-        <p>Loading...</p>
+        <p className="rounded-2xl border border-dashed border-slate-300 bg-white/60 p-10 text-center text-slate-500">Loading users...</p>
       ) : isError ? (
-        <p>Unable to load users.</p>
+        <p className="rounded-2xl border border-red-200 bg-red-50 p-6 text-center text-red-700">Unable to load users.</p>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '16px' }}>
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {users.map((user) => (
-            <div key={user.id} onClick={() => router.push(`/user/${user.login}`)} style={{ border: '1px solid #ddd', padding: '16px', borderRadius: '4px', cursor: 'pointer' }} onMouseEnter={(e) => { e.currentTarget.style.borderColor = '#007bff'; e.currentTarget.style.boxShadow = '0 2px 4px rgba(0,0,0,0.1)'; }} onMouseLeave={(e) => { e.currentTarget.style.borderColor = '#ddd'; e.currentTarget.style.boxShadow = 'none'; }}>
-              <img src={user.avatar_url} alt={user.login} style={{ width: '60px', height: '60px', borderRadius: '50%', marginBottom: '8px' }} />
-              <h3 style={{ fontSize: '16px', margin: '8px 0' }}>{user.login}</h3>
-              <p style={{ fontSize: '12px', color: '#666', margin: 0 }}>{user.followers} followers • {user.public_repos} repos</p>
-            </div>
+            <button
+              key={user.id}
+              type="button"
+              onClick={() => router.push(`/user/${user.login}`)}
+              className="group flex min-h-52 flex-col items-start rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition duration-200 hover:-translate-y-1 hover:border-sky-300 hover:shadow-xl hover:shadow-sky-950/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-200"
+            >
+              <img src={user.avatar_url} alt={user.login} className="mb-5 size-16 rounded-2xl ring-4 ring-slate-100 transition group-hover:ring-sky-100" />
+              <h2 className="w-full truncate text-lg font-bold text-slate-950">{user.login}</h2>
+              <p className="mt-auto pt-3 text-sm text-slate-500">
+                {user.followers?.toLocaleString() ?? '—'} followers <span className="px-1 text-sky-500">•</span> {user.public_repos?.toLocaleString() ?? '—'} repos
+              </p>
+            </button>
           ))}
         </div>
       )}
-    </div>
+    </main>
   );
 }

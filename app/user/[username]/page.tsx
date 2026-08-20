@@ -47,14 +47,20 @@ export default function UserPage() {
       ) : isError ? (
         <p>Unable to load repositories.</p>
       ) : repos.length > 0 ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {repos.map((repo) => (
-            <a key={repo.name} href={repo.html_url} target="_blank" rel="noopener noreferrer" style={{ padding: '16px', border: '1px solid #ddd', borderRadius: '4px', textDecoration: 'none', color: 'inherit', cursor: 'pointer' }} onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = '#f9f9f9'; }} onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}>
-              <p style={{ margin: '0 0 8px 0', fontSize: '18px', fontWeight: '600', color: '#007bff' }}>{repo.name}</p>
-              {repo.description && <p style={{ margin: '0 0 8px 0', fontSize: '14px', color: '#666' }}>{repo.description}</p>}
-              <div style={{ display: 'flex', gap: '16px', fontSize: '12px', color: '#999' }}>
+            <a
+              key={repo.name}
+              href={repo.html_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-xl border border-slate-200 bg-white p-5 no-underline shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-200"
+            >
+              <p className="mb-2 truncate text-lg font-semibold text-sky-700">{repo.name}</p>
+              {repo.description && <p className="mb-4 line-clamp-3 text-sm leading-6 text-slate-600">{repo.description}</p>}
+              <div className="flex gap-4 text-sm text-slate-500">
                 {repo.language && <span>{repo.language}</span>}
-                <span>⭐ {repo.stargazers_count}</span>
+                <span>{repo.stargazers_count.toLocaleString()} stars</span>
               </div>
             </a>
           ))}

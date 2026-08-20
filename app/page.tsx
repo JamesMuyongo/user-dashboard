@@ -61,7 +61,7 @@ export default function HomePage() {
             setSearch(value);
             if (!value.trim()) setQuery('followers:>1000');
           }}
-          placeholder="Search by name..."
+          placeholder="Search by name...e.g izukanji"
           aria-label="Search GitHub users"
           className="min-w-0 flex-1 rounded-xl border border-transparent bg-slate-50 px-4 py-3 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-sky-400 focus:bg-white focus:ring-4 focus:ring-sky-100"
         />
@@ -94,7 +94,7 @@ export default function HomePage() {
               key={user.id}
               type="button"
               onClick={() => router.push(`/user/${user.login}`)}
-              className="group flex min-h-52 flex-col items-start rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-xs transition duration-200 hover:-translate-y-1 hover:border-sky-300 hover:shadow-lg hover:shadow-sky-950/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-200"
+              className="group flex min-h-52 flex-col items-start rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-xs transition duration-200 hover:border-sky-300 hover:shadow-lg hover:shadow-sky-950/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-200"
             >
               <img src={user.avatar_url} alt={user.login} className="mb-5 size-16 rounded-2xl ring-4 ring-slate-100 transition group-hover:ring-sky-100" />
               <h2 className="w-full truncate text-lg font-bold text-slate-950">{user.login}</h2>

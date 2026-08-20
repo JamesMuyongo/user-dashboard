@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 
@@ -13,6 +13,11 @@ interface GithubUser {
   public_repos?: number;
 }
 
+// Keep the default listing in one place so clearing or resetting the search behaves the same way.
+const DEFAULT_QUERY = 'followers:>1000';
+const SEARCH_DEBOUNCE_MS = 400;
+
+// The browser talks to our local API route, which keeps the GitHub request out of the component.
 const fetchUsers = async (query: string): Promise<GithubUser[]> => {
   const res = await fetch(`/api/users?q=${encodeURIComponent(query)}`);
 
@@ -26,16 +31,35 @@ const fetchUsers = async (query: string): Promise<GithubUser[]> => {
 export default function HomePage() {
   const router = useRouter();
   const [search, setSearch] = useState('');
-  const [query, setQuery] = useState('followers:>1000');
+  const [query, setQuery] = useState(DEFAULT_QUERY);
 
+  // Wait until typing pauses before searching, and cancel stale timers as the user keeps typing.
+  useEffect(() => {
+    const trimmedSearch = search.trim();
+
+    if (!trimmedSearch) {
+      setQuery(DEFAULT_QUERY);
+      return;
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      setQuery(trimmedSearch);
+    }, SEARCH_DEBOUNCE_MS);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [search]);
+
+  // TanStack Query caches each search separately and provides the loading and error states.
   const { data: users = [], isLoading, isError } = useQuery<GithubUser[]>({
     queryKey: ['users', query],
     queryFn: () => fetchUsers(query),
   });
 
+  // Submitting the form searches immediately instead of waiting for the debounce delay.
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    if (search.trim()) setQuery(search.trim());
+    const trimmedSearch = search.trim();
+    if (trimmedSearch) setQuery(trimmedSearch);
   };
 
   return (
@@ -52,6 +76,7 @@ export default function HomePage() {
         </p>
       </header>
 
+      {/* The form stacks on narrow screens and becomes a horizontal search bar at the sm breakpoint. */}
       <form onSubmit={handleSearch} className="mb-10 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white/85 p-3 shadow-xs backdrop-blur sm:flex-row">
         <input
           type="text"
@@ -59,7 +84,6 @@ export default function HomePage() {
           onChange={(e) => {
             const value = e.target.value;
             setSearch(value);
-            if (!value.trim()) setQuery('followers:>1000');
           }}
           placeholder="Search by name...e.g izukanji"
           aria-label="Search GitHub users"
@@ -75,7 +99,7 @@ export default function HomePage() {
         {search && (
           <button
             type="button"
-            onClick={() => { setSearch(''); setQuery('followers:>1000'); }}
+            onClick={() => { setSearch(''); setQuery(DEFAULT_QUERY); }}
             className="rounded-xl border border-slate-200 px-5 py-3 font-semibold text-slate-600 transition hover:border-slate-400 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-slate-200"
           >
             Reset
@@ -88,12 +112,14 @@ export default function HomePage() {
       ) : isError ? (
         <p className="rounded-2xl border border-red-200 bg-red-50 p-6 text-center text-red-700">Unable to load users.</p>
       ) : (
+        // Responsive grid: cards move from one column to four as more screen width becomes available.
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {users.map((user) => (
             <button
               key={user.id}
               type="button"
               onClick={() => router.push(`/user/${user.login}`)}
+              // The group and hover utilities lift the card visually and tint its avatar ring together.
               className="group flex min-h-52 flex-col items-start rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-xs transition duration-200 hover:border-sky-300 hover:shadow-lg hover:shadow-sky-950/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sky-200"
             >
               <img src={user.avatar_url} alt={user.login} className="mb-5 size-16 rounded-2xl ring-4 ring-slate-100 transition group-hover:ring-sky-100" />

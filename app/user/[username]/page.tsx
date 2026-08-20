@@ -20,7 +20,7 @@ export default function UserPage() {
   const router = useRouter();
   const username = params.username as string;
 
-  // Replaced by useQuery: each username receives an independent cache entry.
+  // each username has an independent cache entry.
   /*
   const [repos, setRepos] = useState<Repo[]>([]);
   const [loading, setLoading] = useState(true);
